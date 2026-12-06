@@ -16,6 +16,8 @@ complete -c judecoind -l proxy-allow-dns-leaks -d "Allow DNS leaks outside of pr
 complete -c judecoind -l public-node -d "Allow other users to use the node as a remote (restricted RPC mode, view-only commands) and advertise it over P2P"
 complete -c judecoind -l zmq-rpc-bind-ip -r -d "IP for ZMQ RPC server to listen on. Default: 127.0.0.1"
 complete -c judecoind -l zmq-rpc-bind-port -r -d "Port for ZMQ RPC server to listen on. Default: 18082, 28082 if 'testnet', 38082 if 'stagenet'"
+complete -c judecoind -l restricted-zmq-rpc -d "Restrict ZMQ RPC by disabling some sensitive methods; does not guarantee filtering of sensitive data"
+complete -c judecoind -l confirm-zmq-rpc-external-bind -d "Confirm zmq-rpc-bind-ip value is NOT a loopback (local) IP"
 complete -c judecoind -l zmq-pub -r -d "Address for ZMQ pub - tcp://ip:port or ipc://path "
 complete -c judecoind -l no-zmq -d "Disable ZMQ RPC server [114/349]"
 complete -c judecoind -l data-dir -x -a "(__fish_complete_directories)" -d "Specify data directory"
