@@ -42,7 +42,7 @@ Portions Copyright (c) The Cryptonote developers.
 - Telegram Announcements: [t.me/JudecoinOfficial](https://t.me/JudecoinOfficial)
 - Telegram Community: [t.me/JudecoinCommunity](https://t.me/JudecoinCommunity)
 - X: [x.com/judecoin_](https://x.com/judecoin_)
-- YouTube: [youtube.com/@JudecoinCommunity](https://www.youtube.com/@Judecoin-Community)
+- YouTube: [youtube.com/@Judecoin-Community](https://www.youtube.com/@Judecoin-Community)
 
 ## Documentation
 
