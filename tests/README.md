@@ -1,117 +1,133 @@
 # Running all tests
 
-To run all tests, run:
+Use an isolated checkout with disposable wallets and node data. See the [build instructions](../README.md#build-instructions) and [developer guide](../docs/COMPILING_DEBUGGING_TESTING.md) for dependencies and configuration.
+
+Run the examples from the repository root. Install the [functional test dependencies](#functional-tests) before configuring. This command builds the Debug tests with two parallel jobs and runs the tests selected by `debug-test`.
 
 ```bash
-cd /path/to/jude
-make [-jn] debug-test # where n is number of compiler processes
+make -j2 USE_SINGLE_BUILDDIR=1 debug-test
 ```
+
+| Make target | Build | Tests after a successful build |
+| --- | --- | --- |
+| `make` or `make release-all` | Release with tests | Does not run the tests. |
+| `make debug-test` | Debug with tests | Runs CTest with `libwallet_api_tests` excluded. |
+| `make release-test` | Release with tests | Runs the registered tests. |
+| `make coverage` | Debug with tests and coverage instrumentation on supported toolchains | Runs the tests. Generate the coverage report separately. |
 
 To test a release build, replace `debug-test` with `release-test` in the previous command.
 
+`USE_SINGLE_BUILDDIR=1` selects `build/debug` or `build/release`. Without this setting, a normal Git checkout uses `build/<system>/<branch-or-revision>/<configuration>`. Keep different configurations in separate directories, especially Debug and coverage builds, which share the Debug path in the [Makefile](../Makefile).
+
+In the build directory, `ctest -N` lists registered tests without running them. Check the selected names and report skipped, excluded and failed tests separately. A filter matching zero tests does not establish a pass.
+
+After building all targets, run `ctest --output-on-failure` from the build directory to run the full suite. Unlike `make debug-test`, this includes [wallet API tests](libwallet_api_tests/scripts/README.md) when registered.
+
 # Core tests
 
-Core tests take longer than any other Jude tests, due to the high amount of computational work involved in validating core components.
+Core tests can take several hours because they validate many combinations of blocks and transactions.
 
 Tests are located in `tests/core_tests/`, and follow a straightforward naming convention. Most cases cover core functionality (`block_reward.cpp`, `chaingen.cpp`, `rct.cpp`, etc.), while some cover basic security tests (`double_spend.cpp` & `integer_overflow.cpp`).
 
-To run only Jude's core tests (after building):
+To run only Judecoin's core tests after building, use the following commands.
 
 ```bash
-cd build/debug/tests/core_tests
-ctest
+(
+  cd build/debug/tests/core_tests || exit 1
+  ctest -N
+  ctest --output-on-failure
+)
 ```
 
 To run the same tests on a release build, replace `debug` with `release`.
-
 
 # Crypto Tests
 
 Crypto tests are located under the `tests/crypto` directory.
 
-- `crypto-tests.h` contains test harness headers
-- `main.cpp` implements the driver for the crypto tests
+- `crypto-tests.h` declares the test harness interfaces.
+- `main.cpp` implements the driver for the crypto tests.
 
-Tests correspond to components under `src/crypto/`. A quick comparison reveals the pattern, and new tests should continue the naming convention.
-
-To run only Jude's crypto tests (after building):
+Tests correspond to components under `src/crypto/`. Follow the existing naming convention when adding tests. The registered test names include `cncrypto` and `cnv4-jit`.
 
 ```bash
-cd build/debug/tests/crypto
-ctest
+(
+  cd build/debug/tests/crypto || exit 1
+  ctest -N
+  ctest --output-on-failure
+)
 ```
 
 To run the same tests on a release build, replace `debug` with `release`.
 
 # Functional tests
 
-[TODO]
 Functional tests are located under the `tests/functional_tests` directory.
 
-Building all the tests requires installing the following dependencies:
+Before configuring a test build, install the Python modules in a dedicated environment. The `pyzmq` distribution provides the `zmq` module.
+
 ```bash
-pip install requests psutil monotonic zmq deepdiff
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install requests psutil monotonic pyzmq deepdiff
+python3 -c "import requests, psutil, monotonic, zmq, deepdiff"
 ```
 
-First, run a regtest daemon in the offline mode and with a fixed difficulty:
-```bash
-juded --regtest --offline --fixed-difficulty 1
-```
-Alternatively, you can run multiple daemons and let them connect with each other by using `--add-exclusive-node`. In this case, make sure that the same fixed difficulty is given to all the daemons.
+Check that CMake selects this interpreter. The [functional test configuration](functional_tests/CMakeLists.txt) checks these imports before registering `functional_tests_rpc` and `check_missing_rpc_methods`. Missing modules can cause both tests to be skipped. Set `-DEXPECT_FUNCTIONAL_TESTS=ON` at configuration time if missing imports should stop the build. Reconfigure after changing the environment.
 
-Next, restore a mainnet wallet with the following seed and restore height 0 (the file path doesn't matter):
+The [RPC test driver](functional_tests/functional_tests_rpc.py) starts several daemons and wallet RPC processes. It looks for `bin/juded`, while the [daemon target](../src/daemon/CMakeLists.txt) produces `bin/judecoind`. Without a matching executable, the launcher cannot start the daemons. Wallets and logs are under `functional-tests-directory` and `tests/functional_tests` in the build directory, respectively.
+
+For a manual check, start a single offline regression-test node with a fresh data directory and fixed difficulty. Stop it before starting the automated suite.
+
 ```bash
-velvet lymph giddy number token physics poetry unquoted nibs useful sabotage limits benches lifestyle eden nitrogen anvil fewest avoid batch vials washing fences goat unquoted
+./build/debug/bin/judecoind --regtest --offline --fixed-difficulty 1 \
+  --data-dir ./build/debug/regtest-data
 ```
 
-Open the wallet file with `judecoin-wallet-rpc` with RPC port 18083. Finally, start tests by invoking ./blockchain.py or ./speed.py
+For manual multi-node tests, assign distinct data directories and ports, use the same fixed difficulty and select local peers with `--add-exclusive-node`. The automated launcher manages connections and sets the Python environment. Its default selection includes `blockchain.py` and omits `speed.py`.
 
 ## Parameters
 
-Configuration of individual tests.
+The RPC test launcher passes these environment variables to the test processes.
 
 ### Mining test
 
-The following environment variables may be set to control the mining test:
+Judecoin used RandomJDX for proof of work. The mainnet switched to [Pulse proof of stake](https://www.judecoin.info/consensus-evolution) at block 882,300 (protocol v17). The options below control local regression tests.
 
-- `MINING_NO_MEASUREMENT` - set to anything to use large enough and fixed mining timeouts (use case: very slow PCs and no intention to change the mining code)
-- `MINING_SILENT`         - set to anything to disable mining logging
+- `MINING_NO_MEASUREMENT` selects fixed timeouts when present. Unset it to restore measurement.
+- `MINING_SILENT` suppresses mining logs when set to a value other than `0`. The launcher defaults to `1` if unset.
 
-For example, to customize the run of the functional tests, you may run the following commands from the build directory:
+To run the RPC suite with fixed timeouts and verbose output, use the following command. Logs may include test wallet data.
 
 ```bash
-export MINING_NO_MEASUREMENT=1
-ctest -V -R functional_tests_rpc
-unset MINING_NO_MEASUREMENT
+(
+  cd build/debug || exit 1
+  ctest -N -R '^functional_tests_rpc$'
+  MINING_NO_MEASUREMENT=1 ctest -V -R '^functional_tests_rpc$'
+)
 ```
 
 # Fuzz tests
 
-Fuzz tests are written using American Fuzzy Lop (AFL), and located under the `tests/fuzz` directory.
-
-An additional helper utility is provided `contrib/fuzz_testing/fuzz.sh`. AFL must be installed, and some additional setup may be necessary for the script to run properly.
+The `tests/fuzz` directory contains the fuzz tests. The [AFL helper](../contrib/fuzz_testing/fuzz.sh) requires American Fuzzy Lop and a compatible build environment. See the [RPC test harness documentation](fuzz/fuzz_rpc/README.md) for the local test layout.
 
 ## OSS-Fuzz
 
-Jude is integrated into [OSS-Fuzz](https://github.com/google/oss-fuzz) and the project integration
-is available [here](https://github.com/google/oss-fuzz/tree/master/projects/jude). OSS-Fuzz builds
-and runs the fuzzers continuously, so long as Jude's OSS-Fuzz [build script](https://github.com/google/oss-fuzz/blob/master/projects/jude/build.sh) builds them.
-
-Issues found by OSS-Fuzz are publicly available (following a disclosure deadline) on the OSS-Fuzz issue tracker [here](https://issues.oss-fuzz.com/issues?q=project%3Djude).
-The issue tracker only displays limited information, and only maintainers with emails listed in the [project.yaml](https://github.com/google/oss-fuzz/blob/master/projects/jude/project.yaml) have access to full details.
-
-Coverage reports are built on a daily basis and data about this can be found at [introspector.oss-fuzz.com](https://introspector.oss-fuzz.com) [here](https://introspector.oss-fuzz.com/project-profile?project=jude).
+[OSS-Fuzz](https://github.com/google/oss-fuzz) maintains project configurations separately. The examples below show historical output for the project name `jude`.
 
 ### Build and run fuzzers by way of OSS-Fuzz
 
-**Building Jude's fuzzers with OSS-Fuzz**
+<details>
+<summary>Historical OSS-Fuzz examples</summary>
 
-```sh
+**Building Judecoin's fuzzers with OSS-Fuzz**
+
+```text
 $ git clone https://github.com/google/oss-fuzz
 $ cd oss-fuzz
 $ python3 infra/helper.py build_fuzzers jude
 
-# Display what was build
+# Historical build output
 $ ls build/out/jude/
 base58_fuzz_tests                       cold-outputs_fuzz_tests_seed_corpus.zip      llvm-symbolizer                              signature_fuzz_tests
 base58_fuzz_tests_seed_corpus.zip       cold-transaction_fuzz_tests                  load-from-binary_fuzz_tests                  signature_fuzz_tests_seed_corpus.zip
@@ -124,9 +140,9 @@ cold-outputs_fuzz_tests                 levin_fuzz_tests_seed_corpus.zip        
 
 **Run fuzzing harness with OSS-Fuzz**
 
-Assuming you performed the above steps for building the fuzzers and are in the OSS-Fuzz root directory:
+The following excerpt starts in the OSS-Fuzz root directory after a successful build.
 
-```sh
+```text
 $ python3 infra/helper.py run_fuzzer jude base58_fuzz_tests
 ...
 ...
@@ -155,48 +171,50 @@ INFO: seed corpus: files: 1 min: 95b max: 95b total: 95b rss: 33Mb
 ...
 ```
 
+</details>
 
 # Hash tests
 
-Hash tests exist under `tests/hash`, and include a set of target hashes in text files.
-
-To run only Jude's hash tests (after building):
+Hash tests under `tests/hash` use text files containing reference values. To run only the tests in this directory after building, use the following commands.
 
 ```bash
-cd build/debug/tests/hash
-ctest
+(
+  cd build/debug/tests/hash || exit 1
+  ctest -N
+  ctest --output-on-failure
+)
 ```
 
 To run the same tests on a release build, replace `debug` with `release`.
 
-To run specific hash test, you can use `ctest` `-R` parameter. For example to run only `blake2b` hash tests:
+Use the `-R` option to run a specific hash test. For example, to run only `blake2b`, use the registered name `hash-blake2b`.
 
-```
-ctest -R hash-blake2b
+```bash
+(cd build/debug && ctest -R '^hash-blake2b$' --output-on-failure)
 ```
 
 # Libwallet API tests
 
-[TODO]
+The [test configuration](CMakeLists.txt) includes `libwallet_api_tests` when `BUILD_TESTS` and `BUILD_GUI_DEPS` are enabled. Review the [wallet fixtures and network settings](libwallet_api_tests/scripts/README.md) before running the suite. The Debug Makefile test target excludes it.
 
 # Net Load tests
 
-[TODO]
+The [network load test definitions](net_load_tests/CMakeLists.txt) build `net_load_tests_srv` and `net_load_tests_clt` as separate programs. They have no CTest entries in that file. Check the listening addresses and ports before using them on a private test network.
 
 # Performance tests
 
-Performance tests are located in `tests/performance_tests`, and test features for performance metrics on the host machine.
+Performance tests are located in `tests/performance_tests` and measure performance on the host machine.
 
-To run only Jude's performance tests (after building):
+To run only Judecoin's performance tests after building, use the following commands.
 
 ```bash
-cd build/debug/tests/performance_tests
-./performance_tests
+(
+  cd build/debug/tests/performance_tests || exit 1
+  ./performance_tests
+)
 ```
 
-The path may be build/Linux/master/debug (adapt as necessary for your platform).
-
-If the `performance_tests` binary does not exist, try running `make` in the `build/debug/tests/performance_tests` directory.
+If the executable is missing, check that the build was configured with `-DBUILD_TESTS=ON`. To build this target alone, run `cmake --build build/debug --target performance_tests` from the repository root. Record the build type and machine configuration when comparing results.
 
 To run the same tests on a release build, replace `debug` with `release`.
 
@@ -204,11 +222,14 @@ To run the same tests on a release build, replace `debug` with `release`.
 
 Unit tests are defined under the `tests/unit_tests` directory. Independent components are tested individually to ensure they work properly on their own.
 
-To run only Jude's unit tests (after building):
+The [notification test](unit_tests/notify.cpp) runs `test_notifier` from the same directory as `unit_tests`. If you build individual targets, build both before running the full unit test suite.
 
 ```bash
-cd build/debug/tests/unit_tests
-ctest
+(
+  cd build/debug/tests/unit_tests || exit 1
+  ctest -N
+  ctest --output-on-failure
+)
 ```
 
 To run the same tests on a release build, replace `debug` with `release`.
@@ -217,9 +238,8 @@ To run the same tests on a release build, replace `debug` with `release`.
 
 ## Test hygiene
 
-When writing new tests, please implement all functions in `.cpp` or `.c` files, and only put function headers in `.h` files. This will help keep the fairly complex test suites somewhat sane going forward.
+When writing new tests, implement functions in `.cpp` or `.c` files and keep declarations in `.h` files where possible. Follow the conventions of the surrounding suite.
 
 ## Writing fuzz tests
 
-[TODO]
-hash
+Document the input format, expected behavior and dependencies of each local test. Keep test data synthetic and reproducible. Follow the [private reporting guidance](../README.md#vulnerability-response) for sensitive findings.
