@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Copyright (c) 2019-2026 The Bitcoin Core developers
-# Copyright (c) 2026-2026 The Jude Project
+# Copyright (c) 2019-2027 The Bitcoin Core developers
+# Copyright (c) 2027-2027 The Jude Project
 # Distributed under the MIT software license, see the accompanying
 # file ../LICENSE.txt or http://www.opensource.org/licenses/mit-license.php.
 export LC_ALL=C
