@@ -154,7 +154,7 @@ Before donating, verify the address below through official Judecoin channels. Ch
 
 Judecoin uses the [BSD 3-Clause License](LICENSE). See the license file in the repository root for the full terms.
 
-Copyright (c) 2014-2026 The Judecoin Project.
+Copyright (c) 2014-2027 The Judecoin Project.
 
 Portions Copyright (c) The Cryptonote developers.
 
